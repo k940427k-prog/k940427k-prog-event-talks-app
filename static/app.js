@@ -112,14 +112,25 @@ function renderCards(entries) {
           </svg>
           View on Google Cloud
         </a>
-        <button class="btn-tweet-card" data-idx="${idx}"
-                onclick="openTweetModal(event, ${idx})"
-                aria-label="Tweet about ${entry.title}">
-          <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" width="13" height="13">
-            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.746l7.73-8.835L1.254 2.25H8.08l4.253 5.622 5.912-5.622Zm-1.161 17.52h1.833L7.084 4.126H5.117z" fill="currentColor"/>
-          </svg>
-          Tweet this
-        </button>
+        <div class="card-actions-row">
+          <button class="btn-copy-card" data-idx="${idx}"
+                  onclick="copyToClipboard(event, ${idx})"
+                  aria-label="Copy release note text to clipboard">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="13" height="13">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+            <span>Copy</span>
+          </button>
+          <button class="btn-tweet-card" data-idx="${idx}"
+                  onclick="openTweetModal(event, ${idx})"
+                  aria-label="Tweet about ${entry.title}">
+            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" width="13" height="13">
+              <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.746l7.73-8.835L1.254 2.25H8.08l4.253 5.622 5.912-5.622Zm-1.161 17.52h1.833L7.084 4.126H5.117z" fill="currentColor"/>
+            </svg>
+            <span>Tweet</span>
+          </button>
+        </div>
       </div>`;
 
     notesContainer.appendChild(card);
@@ -268,10 +279,110 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape") _closeModal();
 });
 
+// ── Copy to Clipboard ──────────────────────────────────────────────
+async function copyToClipboard(event, idx) {
+  event.stopPropagation();
+  const entry = allEntries[idx];
+  if (!entry) return;
+
+  const btn = event.currentTarget;
+  const originalHTML = btn.innerHTML;
+
+  // Format the text cleanly
+  const textToCopy = `BigQuery Release Note — ${entry.formatted_date}\n\n【${entry.title}】\n類別: ${entry.categories.join(', ') || '無'}\n\n${entry.plain_text}\n\n詳細連結: ${entry.link}`;
+
+  try {
+    await navigator.clipboard.writeText(textToCopy);
+    btn.innerHTML = `
+      <svg viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2.5" width="13" height="13">
+        <polyline points="20 6 9 17 4 12"></polyline>
+      </svg>
+      <span>Copied!</span>
+    `;
+    btn.classList.add("copied");
+  } catch (err) {
+    console.error("Failed to copy text: ", err);
+    btn.innerHTML = `<span>Error ⚠️</span>`;
+  }
+
+  setTimeout(() => {
+    btn.innerHTML = originalHTML;
+    btn.classList.remove("copied");
+  }, 2000);
+}
+
+// ── Export to CSV ──────────────────────────────────────────────────
+function exportToCSV() {
+  if (!allEntries || !allEntries.length) {
+    alert("No data available to export.");
+    return;
+  }
+
+  const headers = ["Date", "Title", "Categories", "Plain Text Description", "Link"];
+
+  const escapeCSV = (val) => {
+    if (val === null || val === undefined) return "";
+    let formatted = val.toString().replace(/"/g, '""');
+    if (formatted.includes(",") || formatted.includes("\n") || formatted.includes('"')) {
+      formatted = `"${formatted}"`;
+    }
+    return formatted;
+  };
+
+  const rows = allEntries.map(e => [
+    e.formatted_date,
+    e.title,
+    e.categories.join(", "),
+    e.plain_text,
+    e.link
+  ]);
+
+  const csvContent = [
+    headers.join(","),
+    ...rows.map(row => row.map(escapeCSV).join(","))
+  ].join("\n");
+
+  const blob = new Blob(["\ufeff" + csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.setAttribute("href", url);
+  link.setAttribute("download", `bigquery_release_notes_${new Date().toISOString().slice(0, 10)}.csv`);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+// ── Theme Switch ───────────────────────────────────────────────────
+function toggleTheme(checkbox) {
+  if (checkbox.checked) {
+    document.body.classList.add("light-theme");
+    localStorage.setItem("theme", "light");
+  } else {
+    document.body.classList.remove("light-theme");
+    localStorage.setItem("theme", "dark");
+  }
+}
+
+function initTheme() {
+  const savedTheme = localStorage.getItem("theme");
+  const checkbox = document.getElementById("checkbox");
+  if (savedTheme === "light") {
+    document.body.classList.add("light-theme");
+    if (checkbox) checkbox.checked = true;
+  } else {
+    document.body.classList.remove("light-theme");
+    if (checkbox) checkbox.checked = false;
+  }
+}
+
 // Expose functions used in HTML inline handlers
 window.loadNotes = loadNotes;
 window.openTweetModal = openTweetModal;
 window.openTwitter = openTwitter;
+window.copyToClipboard = copyToClipboard;
+window.exportToCSV = exportToCSV;
+window.toggleTheme = toggleTheme;
 
 // ── Init ───────────────────────────────────────────────────────────
+initTheme();
 loadNotes();
